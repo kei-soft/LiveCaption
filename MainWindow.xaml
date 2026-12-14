@@ -1,14 +1,133 @@
-<Window x:Class="LiveCaption.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf" Title="Live Caption AI · .NET 10" Width="1250" Height="900" Background="#172033" Foreground="White" Closing="OnClosing">
-<Grid Margin="12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="150"/><RowDefinition Height="130"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-<DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Content="영상 열기" Click="OpenVideo" Padding="16,6"/><TextBox x:Name="Url" Text="https://www.youtube.com/" FontSize="15" Padding="6"/></DockPanel>
-<WrapPanel Grid.Row="1" Margin="0,0,0,8">
-<ComboBox x:Name="Source" Width="120" SelectedIndex="0"><ComboBoxItem Content="PC 소리"/><ComboBoxItem Content="마이크"/></ComboBox>
-<ComboBox x:Name="RecognitionLanguage" Width="100" SelectedIndex="0" Margin="5,0"><ComboBoxItem Content="ko"/><ComboBoxItem Content="en"/><ComboBoxItem Content="ja"/><ComboBoxItem Content="zh"/><ComboBoxItem Content="es"/><ComboBoxItem Content="fr"/><ComboBoxItem Content="de"/><ComboBoxItem Content="ru"/><ComboBoxItem Content="auto"/></ComboBox>
-<ComboBox x:Name="TranslationMode" Width="110" SelectedIndex="0" Margin="0,0,5,0"><ComboBoxItem Content="번역 안 함"/><ComboBoxItem Content="DeepL"/><ComboBoxItem Content="오프라인"/></ComboBox>
-<Button Content="DeepL 키" Click="SetDeepLKey" Padding="10,5" Margin="0,0,5,0"/><Button x:Name="ModelButton" Content="모델 관리" Click="ChooseModel" Padding="10,5"/><Button x:Name="StartButton" Content="인식 시작" Click="Start" Padding="10,5" Margin="5,0"/><Button x:Name="StopButton" Content="중지" Click="Stop" IsEnabled="False" Padding="10,5"/><Button Content="OBS 자막 창" Click="OpenOverlay" Padding="10,5" Margin="5,0"/><Button Content="SRT 저장" Click="SaveSrt" Padding="10,5"/><Button Content="TXT 저장" Click="SaveTxt" Padding="10,5" Margin="5,0"/>
-</WrapPanel>
-<wv:WebView2 x:Name="Player" Grid.Row="2" Source="https://www.youtube.com/"/>
-<Border Grid.Row="3" Background="Black" Margin="0,6" Padding="10"><TextBlock x:Name="Caption" Text="AI 자막 대기 중" FontSize="30" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/></Border>
-<ListBox x:Name="History" Grid.Row="4" Background="#222E43" Foreground="White"/>
-<TextBlock x:Name="Status" Grid.Row="5" Margin="0,8,0,0" Text="GGML 모델을 선택하세요." TextWrapping="Wrap"/>
-</Grid></Window>
+<Window x:Class="LiveCaption.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Live Caption AI" Width="1250" Height="900" MinWidth="980" MinHeight="700" Icon="app.ico" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}" FontFamily="{StaticResource UiFont}" Foreground="{DynamicResource InkBrush}" FontSize="13" Closing="OnClosing">
+    <Window.Resources>
+        <!-- 공용 버튼 스타일에 비활성 표시(흐리게)만 더한다 -->
+        <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Padding" Value="20,8"/>
+            <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger></Style.Triggers>
+        </Style>
+        <Style x:Key="Ghost" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Padding" Value="16,8"/>
+            <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger></Style.Triggers>
+        </Style>
+        <Style x:Key="Rail" TargetType="Button" BasedOn="{StaticResource RailButton}">
+            <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></Style.Triggers>
+        </Style>
+        <!-- 크기 조절 막대: 평소엔 작은 회색 손잡이, 마우스를 올리거나 끌면 주황 -->
+        <Style x:Key="Splitter" TargetType="GridSplitter">
+            <Setter Property="Height" Value="10"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="ResizeDirection" Value="Rows"/>
+            <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Cursor" Value="SizeNS"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Border Background="Transparent">
+                            <Border x:Name="grip" Width="56" Height="4" CornerRadius="2" Background="{DynamicResource LineBrush}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="grip" Property="Background" Value="{DynamicResource AccentBrush}"/></Trigger>
+                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="grip" Property="Background" Value="{DynamicResource AccentBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="InlineLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/><Setter Property="Margin" Value="2,0,8,0"/><Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        </Style>
+    </Window.Resources>
+
+    <!-- 공용 테마 레이아웃: [남색 사이드바 84px] + [본문] -->
+    <Grid ColumnDefinitions="84, *">
+
+        <!-- ===== 사이드바: 로고 / 기능 버튼 ===== -->
+        <Border Background="{DynamicResource NavyBrush}">
+            <Grid RowDefinitions="Auto, *, Auto">
+                <StackPanel Margin="0,22,0,0" HorizontalAlignment="Center">
+                    <Image Source="logo.png" Width="46" Height="46" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="LiveCaption" Foreground="White" FontWeight="Bold" FontSize="12" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,0,0,20">
+                    <Button x:Name="ModelButton" Style="{StaticResource Rail}" Tag="&#xE8F1;" Content="모델" ToolTip="음성 인식 모델 관리" Click="ChooseModel"/>
+                    <Button Style="{StaticResource Rail}" Tag="&#xE7F4;" Content="OBS 창" ToolTip="OBS 크로마키용 자막 창 열기" Click="OpenOverlay"/>
+                    <Button Style="{StaticResource Rail}" Tag="&#xE74E;" Content="SRT" ToolTip="SRT 자막 파일로 저장" Click="SaveSrt"/>
+                    <Button Style="{StaticResource Rail}" Tag="&#xE8A5;" Content="TXT" ToolTip="TXT 텍스트로 저장" Click="SaveTxt"/>
+                    <Button Style="{StaticResource Rail}" Tag="&#xE72E;" Content="DeepL" ToolTip="DeepL API 키 설정" Click="SetDeepLKey"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ===== 본문 ===== -->
+        <Grid Grid.Column="1" Margin="22,16,22,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>                          <!-- 컨트롤 카드 -->
+                <RowDefinition Height="6*" MinHeight="120"/>            <!-- 영상 -->
+                <RowDefinition Height="Auto"/>                          <!-- 스플리터 -->
+                <RowDefinition Height="1*" MinHeight="70"/>             <!-- 큰 자막 -->
+                <RowDefinition Height="Auto"/>                          <!-- 스플리터 -->
+                <RowDefinition Height="1*" MinHeight="50"/>             <!-- 인식 기록 -->
+                <RowDefinition Height="Auto"/>                          <!-- 상태줄 -->
+            </Grid.RowDefinitions>
+
+            <!-- 컨트롤 카드: 주소 / 소스·언어·번역 / 시작·중지 -->
+            <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8,12,8">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="영상 열기" Style="{StaticResource Ghost}" Margin="8,0,0,0" Click="OpenVideo"/>
+                        <TextBox x:Name="Url" Style="{StaticResource Field}" Text="https://www.youtube.com/"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,8,0,0">
+                        <Button x:Name="StopButton" DockPanel.Dock="Right" Content="중지" Style="{StaticResource Ghost}" Margin="8,0,0,0" IsEnabled="False" Click="Stop"/>
+                        <Button x:Name="StartButton" DockPanel.Dock="Right" Content="인식 시작" Style="{StaticResource Primary}" Click="Start"/>
+                        <!-- 라벨과 콤보박스를 한 줄에 -->
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="입력 소스" Style="{StaticResource InlineLabel}"/>
+                            <ComboBox x:Name="Source" Width="120" SelectedIndex="0"><ComboBoxItem Content="PC 소리"/><ComboBoxItem Content="마이크"/></ComboBox>
+                            <TextBlock Text="인식 언어" Style="{StaticResource InlineLabel}" Margin="18,0,8,0"/>
+                            <ComboBox x:Name="RecognitionLanguage" Width="90" SelectedIndex="8"><ComboBoxItem Content="ko"/><ComboBoxItem Content="en"/><ComboBoxItem Content="ja"/><ComboBoxItem Content="zh"/><ComboBoxItem Content="es"/><ComboBoxItem Content="fr"/><ComboBoxItem Content="de"/><ComboBoxItem Content="ru"/><ComboBoxItem Content="auto"/></ComboBox>
+                            <TextBlock Text="한국어 번역" Style="{StaticResource InlineLabel}" Margin="18,0,8,0"/>
+                            <ComboBox x:Name="TranslationMode" Width="120" SelectedIndex="2"><ComboBoxItem Content="번역 안 함"/><ComboBoxItem Content="DeepL"/><ComboBoxItem Content="오프라인"/></ComboBox>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 영상 (WebView2는 모서리를 둥글게 자를 수 없어 테두리 카드 안에 넣는다) -->
+            <Border Grid.Row="1" Margin="0,10,0,0" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="6">
+                <wv:WebView2 x:Name="Player" Source="https://www.youtube.com/"/>
+            </Border>
+
+            <GridSplitter Grid.Row="2" Style="{StaticResource Splitter}" ToolTip="끌어서 영상과 자막 영역 크기 조절"/>
+
+            <!-- 큰 자막 (영상 위 자막처럼 검은 바탕·흰 글씨) -->
+            <Border Grid.Row="3" Background="Black" CornerRadius="12" Padding="14,6">
+                <TextBlock x:Name="Caption" Text="AI 자막 대기 중" FontSize="26" Foreground="White" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+
+            <GridSplitter Grid.Row="4" Style="{StaticResource Splitter}" ToolTip="끌어서 자막과 기록 영역 크기 조절"/>
+
+            <!-- 인식 기록: 두 번 클릭하거나 '전체 보기'로 전체 내용을 팝업에서 본다 -->
+            <Border Grid.Row="5" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" Padding="4">
+                <Grid>
+                    <ListBox x:Name="History" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource InkBrush}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="History_DoubleClick">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource RowItem}"/>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <Button Content="전체 보기" Style="{StaticResource Ghost}" Padding="10,3" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,2,18,0" Click="ShowTranscript"/>
+                </Grid>
+            </Border>
+
+            <TextBlock x:Name="Status" Grid.Row="6" Margin="2,8,0,0" Text="GGML 모델을 선택하세요." TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+        </Grid>
+    </Grid>
+</Window>

@@ -10,7 +10,11 @@ Windows x64, .NET 10 SDK, Edge WebView2 Runtime 필요. Python 및 서버 불필
 5. OBS 자막 창을 열고 OBS 창 캡처에서 Live Caption OBS를 선택한 뒤 크로마 키(녹색)를 적용합니다. 창을 최소화하지 마세요.
 6. SRT/TXT 저장 버튼으로 현재 세션을 저장합니다. SRT 시간은 캡처 세션 기준이며 영상 자체 타임라인과 자동 동기화되지 않습니다.
 
-배포: `dotnet publish -c Release -r win-x64 --self-contained true` 후 publish 폴더 전체를 배포합니다. 모델 및 WebView2 Runtime은 별도 필요합니다. 단일 EXE 패키징은 제공하지 않습니다.
+배포(exe 한 개): 아래 명령을 프로젝트 폴더에서 실행하면 `publish\LiveCaption.exe` 하나가 만들어집니다(약 400MB, .NET 런타임과 Whisper CPU/CUDA 라이브러리 포함, 별도 설치 불필요). 모델과 WebView2 Runtime은 별도 필요합니다. 처음 인식을 시작할 때 Whisper 라이브러리를 `%LOCALAPPDATA%\LiveCaption\native`에 풀어 두므로 첫 시작이 몇 초 걸립니다. MODEL·CONFIGURATION 폴더는 exe 옆에 만들어집니다.
+
+```
+dotnet publish LiveCaption.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:EmbedNatives=true -p:DebugType=none -o publish
+```
 
 모델 관리: 실행 파일 옆 `MODEL` 폴더에 저장하며, 공식 Hugging Face 배포 파일의 크기와 SHA-256을 검증한 뒤 설치합니다. 다운로드 취소/실패 시 미완성 파일을 제거하고 기존 모델은 보존합니다. 선택은 `CONFIGURATION/model.json`에 저장합니다. 관리 창에서 삭제하는 파일은 이 앱의 MODEL 폴더에 있는 모델뿐입니다. 외부 경로에서 선택한 원본은 삭제하지 않습니다.
 

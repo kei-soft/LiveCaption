@@ -361,3 +361,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# LiveCaption: 모델 파일과 사용자 설정은 올리지 않는다
+models/
+MODEL/
+CONFIGURATION/

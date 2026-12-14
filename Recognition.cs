@@ -12,9 +12,10 @@ public record CaptionItem(TimeSpan Start, TimeSpan End, string Text, string Lang
 /// <summary>오디오 캡처 → 16kHz mono 변환 → Whisper 추론 파이프라인.</summary>
 public static class Recognition
 {
-    #region CUDA 경로 설정
+    #region 네이티브 라이브러리 준비
     static Recognition()
     {
+        ExtractNatives();
         // CUDA 13.3의 DLL은 bin\x64에 있다. 시스템 설정 대신 이 프로세스의 검색 경로만 보완한다.
         var cuda = Environment.GetEnvironmentVariable("CUDA_PATH");
         if (!string.IsNullOrWhiteSpace(cuda))
@@ -22,6 +23,30 @@ public static class Recognition
             var folders = new[] { Path.Combine(cuda, "bin", "x64"), Path.Combine(cuda, "bin") }.Where(Directory.Exists);
             Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, folders) + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
         }
+    }
+
+    /// <summary>
+    /// 단일 exe로 발행하면 Whisper 네이티브 DLL이 exe 안에 들어 있다. 사용자 폴더에 한 번 풀어 두고 Whisper.net이 그 폴더의 runtimes를 찾게 한다.
+    /// 일반 빌드(리소스 없음)에서는 아무것도 하지 않고 exe 옆 runtimes 폴더를 쓴다.
+    /// </summary>
+    private static void ExtractNatives()
+    {
+        var assembly = typeof(Recognition).Assembly;
+        var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith("native/", StringComparison.Ordinal)).ToArray();
+        if (names.Length == 0) return;
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiveCaption", "native");
+        foreach (var name in names)
+        {
+            var target = Path.Combine(root, name["native/".Length..].Replace('/', Path.DirectorySeparatorChar));
+            using var source = assembly.GetManifestResourceStream(name)!;
+            if (File.Exists(target) && new FileInfo(target).Length == source.Length) continue; // 이미 풀려 있음
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            using (var file = File.Create(temporary)) source.CopyTo(file);
+            File.Move(temporary, target, true);
+        }
+        // LibraryPath는 "runtimes 폴더가 있는 디렉터리 안의 파일 경로"여야 한다(디렉터리만 주면 찾지 못한다).
+        RuntimeOptions.LibraryPath = Path.Combine(root, "whisper.dll");
     }
     #endregion
 

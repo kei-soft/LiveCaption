@@ -1,7 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><PlatformTarget>x64</PlatformTarget></PropertyGroup>
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><PlatformTarget>x64</PlatformTarget><ApplicationIcon>app.ico</ApplicationIcon><NoWarn>$(NoWarn);WPF0001</NoWarn></PropertyGroup>
   <ItemGroup>
     <Compile Remove="checks/**/*.cs" />
+    <!-- 단일 exe 발행(-p:EmbedNatives=true) 때만 Whisper 네이티브 DLL을 exe 안에 넣는다. 실행 때 풀어서 쓴다(Recognition.ExtractNatives). -->
+    <EmbeddedResource Condition="'$(EmbedNatives)'=='true'" Include="$(NuGetPackageRoot)/whisper.net.runtime/1.9.1/build/win-x64/*.dll" LogicalName="native/runtimes/win-x64/%(Filename)%(Extension)" />
+    <EmbeddedResource Condition="'$(EmbedNatives)'=='true'" Include="$(NuGetPackageRoot)/whisper.net.runtime.cuda.windows/1.9.1/build/win-x64/*.dll" LogicalName="native/runtimes/cuda/win-x64/%(Filename)%(Extension)" />
+    <Resource Include="logo.png" /> <!-- 사이드바 로고 -->
+    <Resource Include="app.ico" /> <!-- 창 아이콘 (exe 아이콘은 ApplicationIcon) -->
+    <!-- 공용 테마: 원본은 한 곳(_Shared)에만 두고 링크로 가져온다 -->
+    <Page Include="..\_Shared\ZipRushTheme\ZipRushTheme.xaml" Link="ZipRushTheme.xaml" />
+    <None Remove="FastFind/**" /><Page Remove="FastFind/**" /><Compile Remove="FastFind/**" />
     <InternalsVisibleTo Include="LiveCaption.Checks" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />

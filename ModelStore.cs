@@ -97,3 +97,24 @@ public static class ModelStore
     }
     #endregion
 }
+
+/// <summary>마지막으로 고른 입력 소스·인식 언어·번역 방식(콤보박스 번호). CONFIGURATION/ui.json에 저장한다.</summary>
+public sealed record UiSettings(int Source, int Language, int Translation)
+{
+    private static string FilePath => Path.Combine(AppContext.BaseDirectory, "CONFIGURATION", "ui.json");
+    public static UiSettings? Load()
+    {
+        try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(FilePath)) : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+    /// <summary>저장 실패는 앱 동작에 영향이 없으므로 무시한다.</summary>
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+}

@@ -27,6 +27,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         modelPath = ModelStore.LoadSelection();
+        // 지난번 선택 복원 (번호가 범위를 벗어나면 XAML 기본값 유지)
+        if (UiSettings.Load() is { } ui)
+        {
+            if (ui.Source >= 0 && ui.Source < Source.Items.Count) Source.SelectedIndex = ui.Source;
+            if (ui.Language >= 0 && ui.Language < RecognitionLanguage.Items.Count) RecognitionLanguage.SelectedIndex = ui.Language;
+            if (ui.Translation >= 0 && ui.Translation < TranslationMode.Items.Count) TranslationMode.SelectedIndex = ui.Translation;
+        }
         ShowSelectedModel();
     }
     private void ShowSelectedModel() => Status.Text = modelPath == null ? "모델 관리에서 Turbo 모델을 받거나 기존 모델을 선택하세요." : $"선택한 모델: {Path.GetFileName(modelPath)} · 인식 시작 후 GPU/CPU 사용 상태가 표시됩니다.";
@@ -62,11 +69,12 @@ public partial class MainWindow : Window
         if (modelPath == null) { ChooseModel(sender, e); if (modelPath == null) return; }
         var path = modelPath; var mic = Source.SelectedIndex == 1;
         var language = ((ComboBoxItem)RecognitionLanguage.SelectedItem).Content.ToString()!;
+        SaveChoices();
         translator?.Dispose(); translator = null; translatedShown = -1; translateError = "";
         StartButton.IsEnabled = false; // 번역 모델 준비 중 중복 시작 방지
         try { translator = await CreateTranslatorAsync(); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "번역 설정"); StartButton.IsEnabled = true; Status.Text = ex.Message; return; }
-        items.Clear(); History.Items.Clear(); Caption.Text = "모델 로딩 중...";
+        items.Clear(); History.Items.Clear(); RefreshTranscript(); Caption.Text = "모델 로딩 중...";
         cancellation = new CancellationTokenSource(); var token = cancellation.Token;
         StartButton.IsEnabled = ModelButton.IsEnabled = Source.IsEnabled = RecognitionLanguage.IsEnabled = TranslationMode.IsEnabled = false; StopButton.IsEnabled = true;
         // 콜백은 작업 스레드에서 호출되므로 UI 갱신은 Dispatcher로 넘긴다.
@@ -76,6 +84,8 @@ public partial class MainWindow : Window
         try { await recognition; } catch (OperationCanceledException) { } catch (Exception ex) { Status.Text = ex.Message; MessageBox.Show(ex.Message, "음성 인식 오류"); }
         finally { recognition = null; cancellation.Dispose(); cancellation = null; StartButton.IsEnabled = ModelButton.IsEnabled = Source.IsEnabled = RecognitionLanguage.IsEnabled = TranslationMode.IsEnabled = true; StopButton.IsEnabled = false; Caption.Text = "인식 종료"; if (overlayText != null) overlayText.Text = ""; }
     }
+    private void SaveChoices() => new UiSettings(Source.SelectedIndex, RecognitionLanguage.SelectedIndex, TranslationMode.SelectedIndex).Save();
+
     private void Stop(object sender, RoutedEventArgs e) { cancellation?.Cancel(); StopButton.IsEnabled = false; }
     #endregion
 
@@ -129,7 +139,7 @@ public partial class MainWindow : Window
     {
         items.Add(item); var index = items.Count - 1;
         SetCaption(Show(item));
-        History.Items.Add(HistoryLine(item, auto)); History.ScrollIntoView(History.Items[index]);
+        History.Items.Add(HistoryLine(item, auto)); History.ScrollIntoView(History.Items[index]); RefreshTranscript();
         if (translator is not { } tr || item.Language == "ko") return;
         var token = cancellation?.Token ?? default;
         _ = Task.Run(async () =>
@@ -142,7 +152,7 @@ public partial class MainWindow : Window
                     // 새 인식을 시작해 목록이 바뀌었으면 버린다.
                     if (index >= items.Count || items[index] != item) return;
                     var done = item with { Translation = korean }; items[index] = done;
-                    History.Items[index] = HistoryLine(done, auto);
+                    History.Items[index] = HistoryLine(done, auto); RefreshTranscript();
                     // 번역은 다음 자막이 나온 뒤에 끝나는 경우가 많아, 더 새로운 번역이면 큰 자막에도 보여준다.
                     if (index > translatedShown) { translatedShown = index; SetCaption(Show(done)); }
                 });
@@ -150,6 +160,59 @@ public partial class MainWindow : Window
             catch (OperationCanceledException) { }
             catch (Exception ex) { await Dispatcher.InvokeAsync(() => { translateError = " · 번역 실패: " + ex.Message; Status.Text += translateError; }); }
         });
+    }
+    #endregion
+
+    #region 기록 전체 보기 (팝업)
+    private Window? transcript;
+    private TextBox? transcriptBox;
+
+    private static string Entry(CaptionItem x) =>
+        $"{x.Start:hh\\:mm\\:ss}  {(x.Language.Length > 0 ? $"[{x.Language}] " : "")}{x.Text}" + (x.Translation.Length > 0 ? "\r\n    → " + x.Translation : ""); // TextBox는 줄바꿈을 \r\n으로 다루므로 위치 계산을 위해 처음부터 \r\n을 쓴다
+
+    private void History_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (History.SelectedIndex >= 0) ShowTranscript(History.SelectedIndex);
+    }
+    private void ShowTranscript(object sender, RoutedEventArgs e) => ShowTranscript(-1);
+
+    /// <summary>번역을 포함한 전체 기록을 읽기 전용 창에 보여준다. 인식이 진행되면 내용이 함께 갱신된다. index가 0 이상이면 그 항목을 선택해 보여준다.</summary>
+    private void ShowTranscript(int index)
+    {
+        if (transcript == null)
+        {
+            transcriptBox = new TextBox
+            {
+                Style = (Style)FindResource("Field"), IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontSize = 15,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(14, 10, 14, 10)
+            };
+            var copy = new Button { Content = "전체 복사", Style = (Style)FindResource("GhostButton"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            copy.Click += (_, _) => { try { Clipboard.SetText(transcriptBox!.Text); } catch (System.Runtime.InteropServices.COMException) { } };
+            var panel = new DockPanel { Margin = new Thickness(16) };
+            DockPanel.SetDock(copy, Dock.Bottom); panel.Children.Add(copy); panel.Children.Add(transcriptBox);
+            transcript = new Window { Title = "인식 기록 전체", Width = 760, Height = 620, Owner = this, Icon = Icon, FontFamily = FontFamily, Content = panel, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            transcript.SetResourceReference(BackgroundProperty, "BgBrush");
+            transcript.Closed += (_, _) => { transcript = null; transcriptBox = null; };
+            transcript.Show();
+            RefreshTranscript(scrollToEnd: true);
+        }
+        else transcript.Activate();
+        if (index >= 0 && index < items.Count && transcriptBox is { } box)
+        {
+            // 선택한 항목의 위치를 찾아 강조한다. 레이아웃이 끝난 뒤에 스크롤해야 정확하다.
+            var start = items.Take(index).Sum(x => Entry(x).Length + 4); var length = Entry(items[index]).Length;
+            Dispatcher.BeginInvoke(() => { box.Focus(); box.Select(start, length); box.ScrollToLine(box.GetLineIndexFromCharacterIndex(start)); }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+    }
+
+    /// <summary>팝업이 열려 있으면 내용을 새로 채운다. 맨 아래를 보고 있었으면 계속 따라가고, 위쪽을 읽는 중이면 위치를 유지한다.</summary>
+    private void RefreshTranscript(bool scrollToEnd = false)
+    {
+        if (transcriptBox is not { } box) return;
+        var atEnd = scrollToEnd || box.VerticalOffset + box.ViewportHeight >= box.ExtentHeight - 4;
+        var offset = box.VerticalOffset;
+        box.Text = string.Join("\r\n\r\n", items.Select(Entry));
+        if (atEnd) box.ScrollToEnd(); else box.ScrollToVerticalOffset(offset);
     }
     #endregion
 
@@ -176,6 +239,7 @@ public partial class MainWindow : Window
     /// <summary>인식 중이면 취소 후 종료를 기다렸다가 닫는다.</summary>
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
+        SaveChoices();
         if (closing || recognition == null) return; e.Cancel = true; cancellation?.Cancel(); try { await recognition; } catch { } closing = true; Close();
     }
     #endregion
