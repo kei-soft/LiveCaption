@@ -26,3 +26,16 @@ dotnet publish LiveCaption.csproj -c Release -r win-x64 --self-contained true -p
 - DeepL: 상단 `DeepL 키` 버튼으로 API 키를 입력합니다(`:fx`로 끝나면 무료 API). 키는 Windows 사용자 계정 기준으로 암호화해 `CONFIGURATION/deepl.key`에 저장하며, 저장된 키가 없으면 환경 변수 `DEEPL_API_KEY`를 사용합니다. 자막 텍스트가 DeepL 서버로 전송됩니다.
 - 오프라인: 처음 선택하면 NLLB-200 distilled 600M ONNX 모델(약 900MB)을 `MODEL/nllb-200-distilled-600M`에 내려받습니다(SHA-256 검증). CPU로 실행하며 짧은 자막 한 줄에 1~3초 걸립니다. 지원 언어는 en, ja, zh, es, fr, de, ru입니다. DeepL보다 번역 품질이 떨어질 수 있습니다.
 - 번역 확인: `dotnet run --project checks/LiveCaption.Checks.csproj -- translate <모델 폴더> <언어 코드> <텍스트>`
+
+## 라이선스
+
+프로그램 소스는 [MIT License](LICENSE)입니다. 사용한 구성 요소의 라이선스는 각자 따릅니다.
+
+| 구성 요소 | 라이선스 |
+|---|---|
+| Whisper.net / whisper.cpp / OpenAI Whisper 모델 | MIT |
+| NAudio, Microsoft.ML.OnnxRuntime, Microsoft.ML.Tokenizers, WebView2 | MIT / Microsoft 라이선스 |
+| NLLB-200 번역 모델 (오프라인 번역, 내려받아 사용) | **CC-BY-NC 4.0** — 비상업적 용도만 허용 |
+| DeepL API | DeepL 이용약관 (사용자 본인 키) |
+
+오프라인 번역 모델은 프로그램에 포함되지 않고 사용자가 내려받으며, 상업적으로 쓰려면 모델 라이선스를 따로 확인해야 합니다.
